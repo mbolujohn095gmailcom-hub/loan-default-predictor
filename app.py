@@ -1,16 +1,30 @@
-import joblib
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 import streamlit as st
-
-# 1. Load model and exact column order
-bundle = joblib.load("loan_default_model.pkl")
-model = bundle["model"]
-feature_cols = bundle["columns"]
 
 st.title("🏦 Loan Default Risk Predictor")
 st.write("Enter applicant details below to evaluate loan default probability.")
 
-# 2. Categorical inputs (matching your exact dataset categories)
+
+@st.cache_resource
+def load_and_train():
+    df = pd.read_csv("loan_default_training_data.csv")
+    df_encoded = pd.get_dummies(
+        df,
+        columns=["employment_type", "home_ownership", "loan_purpose"],
+        drop_first=True,
+        dtype=int,
+    )
+    X = df_encoded.drop("defaulted", axis=1)
+    y = df_encoded["defaulted"]
+
+    model = RandomForestClassifier(random_state=42)
+    model.fit(X, y)
+    return model, X.columns.tolist()
+
+
+model, feature_cols = load_and_train()
+
 employment_type = st.selectbox(
     "Employment Type", ["salaried", "self_employed", "freelance", "retired"]
 )
@@ -20,7 +34,6 @@ loan_purpose = st.selectbox(
     ["debt_consolidation", "business", "medical", "home_improvement", "auto"],
 )
 
-# 3. Numeric inputs (automatically generated for every numeric feature)
 dummy_prefixes = ("employment_type_", "home_ownership_", "loan_purpose_")
 numeric_cols = [c for c in feature_cols if not c.startswith(dummy_prefixes)]
 
@@ -42,7 +55,6 @@ for col in numeric_cols:
     else:
         user_inputs[col] = st.number_input(label, 0, 50, 0)
 
-# Build exact feature row matching training columns
 row = {col: 0 for col in feature_cols}
 row.update(user_inputs)
 
@@ -56,7 +68,6 @@ for dummy_col in [
 
 input_df = pd.DataFrame([row])[feature_cols]
 
-#  Predict Default Risk
 if st.button("Predict Default Risk"):
     pred = model.predict(input_df)[0]
     prob = model.predict_proba(input_df)[0][1] * 100
